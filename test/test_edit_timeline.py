@@ -1,0 +1,104 @@
+import unittest
+from unittest.mock import Mock
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from integrations.davinci.edit_timeline import source, decide, save, same_modified
+
+
+class PlanTest(unittest.TestCase):
+    def test_js_timestamp_roundtrip(self):
+        current = "1798091027874892700"
+        self.assertTrue(same_modified(1798091027874892800, current))
+        self.assertTrue(same_modified(current, current))
+        self.assertFalse(same_modified("1798091027874892800", current))
+        self.assertFalse(same_modified(1798091027874892800, "1798091027874893700"))
+
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = Path(temp.name)
+        video = self.folder / "video.mp4"
+        video.touch()
+        self.resolve = Mock()
+        self.project = self.resolve.GetCurrentProject.return_value
+        self.project.GetUniqueId.return_value = "project"
+        self.original = self.project.GetCurrentTimeline.return_value
+        self.original.GetName.return_value = "Timeline 1"
+        self.original.GetUniqueId.return_value = "original"
+        self.original.GetTrackCount.return_value = 1
+        source_item = Mock()
+        self.original.GetItemListInTrack.return_value = [source_item]
+        self.media = source_item.GetMediaPoolItem.return_value
+        self.media.GetUniqueId.return_value = "media"
+        self.media.GetClipProperty.side_effect = lambda key=None: str(video) if key else {"Frames":"50","FPS":10,"Audio Ch":"2"}
+        self.pool = self.project.GetMediaPool.return_value
+        self.dest = self.pool.CreateEmptyTimeline.return_value
+        self.dest.GetName.return_value = "SIO Edit test"
+        self.dest.GetUniqueId.return_value = "dest"
+        self.dest.GetTrackCount.return_value = 1
+        def activate(timeline):
+            self.project.GetCurrentTimeline.return_value = timeline
+            return True
+        self.project.SetCurrentTimeline.side_effect = activate
+        placed = []
+        def append(infos):
+            info, = infos
+            item = Mock()
+            item.GetMediaPoolItem.return_value = info["mediaPoolItem"]
+            item.GetSourceStartFrame.return_value = info["startFrame"]
+            item.GetSourceEndFrame.return_value = info["endFrame"] - 1
+            item.GetStart.return_value = len(placed)*15
+            item.GetEnd.return_value = item.GetStart()+15
+            placed.append(item)
+            return [item]
+        self.pool.AppendToTimeline.side_effect = append
+        self.dest.GetItemListInTrack.return_value = placed
+        state = dict(jobId=self.folder.name, status="review_required", planId="test", planInstruction="teaser",
+                     timeline="Timeline 1", videoPath=str(video))
+        state["planSource"] = source(self.resolve,state)[3]
+        save(self.folder / "job.json", state)
+        self.plan = dict(clips=[dict(start=0.5,end=2,reason="A"),dict(start=2.5,end=4,reason="B")],limitations="")
+        save(self.folder / "edit-test.json", self.plan)
+        self.review = decide(self.resolve,self.folder,"preview")
+
+    def apply(self, action="approve", instruction="teaser"):
+        return decide(self.resolve,self.folder,action,self.review["token"],instruction)
+
+    def test_approve(self):
+        self.assertIn("00:00:03.000",self.review["text"])
+        self.assertEqual(self.apply()["status"],"edit_applied")
+        calls = self.pool.AppendToTimeline.call_args_list
+        self.assertEqual([(c.args[0][0]["startFrame"],c.args[0][0]["endFrame"]) for c in calls],[(5,20),(25,40)])
+        self.assertEqual(self.project.GetCurrentTimeline(),self.dest)
+        with self.assertRaises(ValueError):
+            self.apply()
+        self.pool.CreateEmptyTimeline.assert_called_once()
+
+    def test_review_shows_edit_time_separately_from_source(self):
+        text = self.review["text"]
+        self.assertIn("Planned length 00:00:03.000", text)
+        self.assertIn("Edit 00:00:01.500 - 00:00:03.000", text)
+        self.assertIn("Source 00:00:02.500 - 00:00:04.000", text)
+        self.pool.CreateEmptyTimeline.assert_not_called()
+
+    def test_reject(self):
+        self.assertEqual(self.apply("reject")["status"],"plan_rejected")
+        self.pool.CreateEmptyTimeline.assert_not_called()
+
+    def test_stale(self):
+        with self.assertRaises(ValueError):
+            self.apply(instruction="changed")
+        self.original.GetUniqueId.return_value = "changed"
+        with self.assertRaises(ValueError):
+            self.apply()
+        self.plan["clips"][0]["end"] = 1
+        save(self.folder / "edit-test.json", self.plan)
+        with self.assertRaisesRegex(ValueError,"Plan changed"):
+            self.apply()
+        self.pool.CreateEmptyTimeline.assert_not_called()
+
+    def test_partial(self):
+        self.pool.AppendToTimeline.side_effect = [[Mock()], []]
+        self.assertEqual(self.apply()["status"],"edit_failed")
+        self.assertEqual(self.project.GetCurrentTimeline(),self.original)
+        self.pool.DeleteTimelines.assert_called_once_with([self.dest])

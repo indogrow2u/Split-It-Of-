@@ -1,0 +1,40 @@
+SIO Video Assistant  |  Windows test release
+
+1. Save your project and close DaVinci Resolve Studio. This release targets
+   Resolve Studio 21 with Python scripting and English menus on x64 Windows.
+2. Double-click SIO Setup.exe and click Install. If prompted, allow Windows
+   to install the Resolve panel. Wait for the installation to finish.
+3. Sign in to a supported assistant. SIO needs one of Claude Code, Codex CLI
+   or Antigravity CLI (agy) installed for the written summary and edit plan.
+   The desktop chat app alone may not include its command-line tool.
+4. Open Resolve and add one source video to a timeline. Open Workspace >
+   Workflow Integrations > SIO Video Assistant. Click Integrate, finish
+   Resolve setup and choose the assistant to use in SIO.
+5. Click Start Analysis. Read Summary and Timestamps. Under Edit plan,
+   choose a preset, type instructions or leave the field blank. Click
+   Get Edit Plan. Review each range. Revise, reject or approve. Approval
+   creates a new timeline. Preview and Export MP4 use that timeline.
+
+What setup does
+Setup reuses compatible Node.js and npm or installs a private copy for SIO.
+It installs FFmpeg, the local analyzer and English text recognition. If
+needed it installs Ollama for this Windows account, starts it and downloads
+qwen3-vl:2b-instruct. It checks for the model before downloading it again.
+You need an internet connection and several GB of free space. If a download
+fails, check your connection and click Retry. Existing jobs and settings
+are kept. Windows may display an unknown publisher warning for this unsigned
+test build. Only run software from a source you trust.
+
+Before sharing private footage
+Visual analysis runs locally through Ollama. SIO sends text observations,
+on-screen text and editing instructions to your chosen assistant. Its service
+may use the internet and charge for usage. Text notes can contain private
+details. Check that you have permission to process and share them.
+
+Limits
+SIO analyzes the original source file, including footage outside trims.
+Visual sampling can miss events. There is no speech transcription. Plans
+use hard cuts and available source audio. Review the cuts before export.
+SIO files and saved notes live in %LOCALAPPDATA%\SIO Video Assistant.
+Each Windows user needs the analyzer and assistant set up for their account.
+This package contains no account credentials, videos, jobs or signed-in AI.

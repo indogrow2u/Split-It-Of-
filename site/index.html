@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SIO (Split It Of) — Local Video Intelligence for DaVinci Resolve</title>
+    <meta
+      name="description"
+      content="Local video analysis, timestamped summaries, and reviewable edit plans directly inside DaVinci Resolve Studio."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <!-- Opening Cinema Shutter Wipe -->
+    <div class="shutter" id="shutter" aria-hidden="true">
+      <div class="shutter-half shutter-top"></div>
+      <div class="shutter-half shutter-bottom"></div>
+    </div>
+    <div class="shutter-center" id="shutter-center" aria-hidden="true">
+      <span class="shutter-count" id="shutter-count">00%</span>
+      <span class="shutter-label">Split It Of // SIO Initializing</span>
+    </div>
+
+    <!-- Custom Cursor Ring -->
+    <div class="cursor-ring" id="cursor-ring" aria-hidden="true"></div>
+
+    <!-- Scroll Progress Rail -->
+    <div class="progress-rail" aria-hidden="true"><span id="rail-fill"></span></div>
+
+    <!-- Broadcast Download Toast -->
+    <div class="dl-toast" id="dl-toast" role="status" aria-live="polite">
+      <span class="t-dot" aria-hidden="true"></span>
+      <span>DOWNLOADING SIO Setup.exe (3.0 MB) &mdash; CLOSE RESOLVE BEFORE INSTALL</span>
+    </div>
+
+    <header class="header">
+      <a class="brand-cell" href="#top" data-cursor="TOP">
+        <span class="rec-dot" aria-hidden="true"></span>
+        <span>SIO &mdash; Split It Of</span>
+        <span class="brand-meta">v0.1.0</span>
+      </a>
+      <nav class="nav-row" aria-label="Primary navigation">
+        <a href="#setup">Setup</a>
+        <a href="#inspector">Panel</a>
+        <a href="#prerequisites">Prerequisites</a>
+        <a href="#specs">Specs</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <a class="header-dl" href="./downloads/SIO-Setup.exe" download="SIO Setup.exe" data-cursor="GET">
+        Download Setup.exe &darr;
+      </a>
+    </header>
+
+    <main id="top">
+      <!-- FULL-BLEED CINEMATIC HERO WITH LIVE OPTICAL LENS CANVAS -->
+      <section class="hero-theater">
+        <canvas class="lens-canvas" id="lens-canvas" aria-hidden="true"></canvas>
+        <div class="vf-corner vf-tl" aria-hidden="true"></div>
+        <div class="vf-corner vf-tr" aria-hidden="true"></div>
+        <div class="vf-corner vf-bl" aria-hidden="true"></div>
+        <div class="vf-corner vf-br" aria-hidden="true"></div>
+
+        <div class="hero-top-hud">
+          <span class="hud-rec"><i class="rec-dot" aria-hidden="true"></i> LOCAL PIPELINE &middot; NO CLOUD VIDEO</span>
+          <span id="hud-coords">X:0960 Y:0540</span>
+          <span>TC <b id="live-clock">00:00:00:00</b></span>
+        </div>
+
+        <div class="hero-center">
+          <h1 class="hero-headline">
+            <span class="mask"><span>Cut hours</span></span>
+            <span class="mask"><span class="outline">of scrubbing</span></span>
+            <span class="mask"><span>into <em class="accent" style="font-style:normal">minutes.</em></span></span>
+          </h1>
+
+          <div class="hero-side">
+            <p class="hero-copy">
+              Local frame analysis inside DaVinci Resolve. Summaries and new
+              edit timelines powered by your own AI assistant.
+            </p>
+            <div class="hero-cta-row">
+              <a class="btn-hero" href="./downloads/SIO-Setup.exe" download="SIO Setup.exe" data-cursor="EXE">
+                <span>Download for Windows</span>
+                <span aria-hidden="true">&darr;</span>
+              </a>
+              <a class="btn-outline" href="#setup">Setup</a>
+            </div>
+            <span class="hero-note">
+              Windows 64-bit &middot; ~3.0 MB &middot; Unsigned preview (More info &rarr; Run anyway)
+            </span>
+          </div>
+        </div>
+
+        <div class="hero-bottom-hud">
+          <div class="hud-stat">
+            <span>HOST</span>
+            <strong>DaVinci Resolve Studio 21.1+</strong>
+          </div>
+          <div class="hud-stat">
+            <span>LOCAL VISION</span>
+            <strong>Ollama qwen3-vl:2b-instruct</strong>
+          </div>
+          <div class="hud-stat">
+            <span>ASSISTANTS</span>
+            <strong>agy &middot; codex &middot; claude</strong>
+          </div>
+          <div class="hud-stat">
+            <span>SOURCE TIMELINE</span>
+            <strong>Never modified</strong>
+          </div>
+        </div>
+      </section>
+
+      <!-- INTERACTIVE FILMSTRIP SCRUBBER -->
+      <section class="scrubber-band" aria-label="Interactive frame-selection scrubber">
+        <div class="scrubber-top">
+          <span><strong>Interactive frame scrubber</strong> &mdash; move your cursor across the strip to see how SIO filters shots before VLM analysis</span>
+          <span id="scrub-delta">&Delta; 0.22 &rarr; KEPT</span>
+        </div>
+        <div class="scrubber-stage" id="scrubber-stage" data-cursor="SCRUB">
+          <div class="filmstrip" id="filmstrip"></div>
+          <div class="scrub-head" id="scrub-head" data-tc="00:48:00"></div>
+        </div>
+        <div class="scrubber-foot">
+          <span>STATUS: <b id="scrub-note">Scene change detected — title card</b></span>
+          <span>THRESHOLD: <b>0.10</b> &middot; DEDUPE: <b>32&times;18 grayscale</b> &middot; FRAMES: <b>local disk only</b></span>
+        </div>
+      </section>
+
+      <!-- NON-STOP PRECISION KINETIC TICKER -->
+      <div class="kinetic-band" aria-hidden="true">
+        <div class="kinetic-track" id="kinetic-track">
+          <div class="kinetic-group">
+            <span class="kinetic-item">Install once <i class="kinetic-sep">01</i></span>
+            <span class="kinetic-item"><em>Analyze locally</em> <i class="kinetic-sep">02</i></span>
+            <span class="kinetic-item">Review cuts <i class="kinetic-sep">03</i></span>
+            <span class="kinetic-item"><em>Preserve original timeline</em> <i class="kinetic-sep">04</i></span>
+            <span class="kinetic-item">Export clean MP4 <i class="kinetic-sep">SIO</i></span>
+          </div>
+          <div class="kinetic-group">
+            <span class="kinetic-item">Install once <i class="kinetic-sep">01</i></span>
+            <span class="kinetic-item"><em>Analyze locally</em> <i class="kinetic-sep">02</i></span>
+            <span class="kinetic-item">Review cuts <i class="kinetic-sep">03</i></span>
+            <span class="kinetic-item"><em>Preserve original timeline</em> <i class="kinetic-sep">04</i></span>
+            <span class="kinetic-item">Export clean MP4 <i class="kinetic-sep">SIO</i></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 01: 3-STEP SETUP -->
+      <section class="band" id="setup">
+        <div class="band-header reveal">
+          <span class="band-num" data-decode="01 — SETUP">01 — SETUP</span>
+          <h2 class="band-title">Three steps.</h2>
+          <p class="band-desc">One-time install. Existing runtimes reused.</p>
+        </div>
+
+        <div class="steps-row">
+          <article class="step-cell reveal">
+            <div class="step-meta">
+              <span>01</span>
+              <span>INSTALLER</span>
+            </div>
+            <div>
+              <div class="step-big">01</div>
+              <h3>Install</h3>
+              <p>Close Resolve, run <code>SIO Setup.exe</code>, approve admin prompt.</p>
+            </div>
+          </article>
+
+          <article class="step-cell reveal">
+            <div class="step-meta">
+              <span>02</span>
+              <span>RESOLVE</span>
+            </div>
+            <div>
+              <div class="step-big">02</div>
+              <h3>Open panel</h3>
+              <p><strong>Workspace &rarr; Workflow Integrations &rarr; SIO Video Assistant</strong>.</p>
+            </div>
+          </article>
+
+          <article class="step-cell reveal">
+            <div class="step-meta">
+              <span>03</span>
+              <span>RUN</span>
+            </div>
+            <div>
+              <div class="step-big">03</div>
+              <h3>Integrate &amp; analyze</h3>
+              <p>Click <strong>Integrate</strong>, pick your CLI, hit <strong>Start Analysis</strong>.</p>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- 02: INTERACTIVE PANEL INSPECTOR -->
+      <section class="band" id="inspector">
+        <div class="band-header reveal">
+          <span class="band-num" data-decode="02 — INSIDE RESOLVE">02 — INSIDE RESOLVE</span>
+          <h2 class="band-title">Inside the panel.</h2>
+          <p class="band-desc">Three live views directly in Resolve.</p>
+        </div>
+
+        <div class="inspector reveal">
+          <div class="inspector-nav" role="tablist" aria-label="Panel views">
+            <button class="ins-tab active" type="button" role="tab" aria-selected="true" data-tab="summary" data-cursor="VIEW">
+              <span>
+                <strong>Summary</strong>
+                <small>Timestamped overview</small>
+              </span>
+              <span class="ins-idx">01</span>
+            </button>
+            <button class="ins-tab" type="button" role="tab" aria-selected="false" data-tab="timestamps" data-cursor="VIEW">
+              <span>
+                <strong>Timestamps</strong>
+                <small>Frame notes &amp; OCR</small>
+              </span>
+              <span class="ins-idx">02</span>
+            </button>
+            <button class="ins-tab" type="button" role="tab" aria-selected="false" data-tab="plan" data-cursor="VIEW">
+              <span>
+                <strong>Create edit plan</strong>
+                <small>New timeline cuts</small>
+              </span>
+              <span class="ins-idx">03</span>
+            </button>
+          </div>
+
+          <div class="inspector-stage">
+            <div>
+              <div class="ins-chrome">
+                <span>SIO VIDEO ASSISTANT</span>
+                <span>SAMPLE_1080P.MP4</span>
+              </div>
+
+              <div class="ins-pane active" id="ins-summary" role="tabpanel">
+                <div class="ins-entry">
+                  <span class="ins-tc">00:00:00–00:11</span>
+                  <span>Opening wide shot with title overlay.</span>
+                </div>
+                <div class="ins-entry">
+                  <span class="ins-tc">00:00:12–01:48</span>
+                  <span>Group choreography alternating with solo takes.</span>
+                </div>
+                <div class="ins-entry">
+                  <span class="ins-tc">00:06:48.742</span>
+                  <span>Final observed frame near studio wall.</span>
+                </div>
+              </div>
+
+              <div class="ins-pane" id="ins-timestamps" role="tabpanel">
+                <div class="ins-entry">
+                  <span class="ins-tc">00:00:00.000</span>
+                  <span>Wide studio view; performers center floor.</span>
+                </div>
+                <div class="ins-entry">
+                  <span class="ins-tc">00:00:05.255</span>
+                  <span>Title overlay detected via OCR.</span>
+                </div>
+                <div class="ins-entry">
+                  <span class="ins-tc">00:01:42.060</span>
+                  <span>Solo foreground shot with onlookers.</span>
+                </div>
+              </div>
+
+              <div class="ins-pane" id="ins-plan" role="tabpanel">
+                <div class="ins-entry">
+                  <span class="ins-tc">CUT 01 · 00:03</span>
+                  <span>Opening hook with title overlay.</span>
+                </div>
+                <div class="ins-entry">
+                  <span class="ins-tc">CUT 02 · 01:42</span>
+                  <span>Solo highlight into group return.</span>
+                </div>
+                <div class="ins-entry">
+                  <span class="ins-tc">APPROVE</span>
+                  <span>Creates a new timeline. Source untouched.</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="ins-foot">
+              <span>FRAMES STAY LOCAL</span>
+              <span>PREVIEW / EXPORT MP4</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 03: PREREQUISITES -->
+      <section class="band" id="prerequisites">
+        <div class="band-header reveal">
+          <span class="band-num" data-decode="03 — PREREQUISITES">03 — PREREQUISITES</span>
+          <h2 class="band-title">What you need.</h2>
+          <p class="band-desc">Resolve Studio plus any one assistant CLI.</p>
+        </div>
+
+        <div class="prereq-grid">
+          <article class="prereq-cell reveal">
+            <div>
+              <span class="prereq-tag req">Required</span>
+              <h3>DaVinci Resolve Studio</h3>
+              <p>Edition 21.1+ recommended.</p>
+            </div>
+            <a class="cell-link" href="https://www.blackmagicdesign.com/products/davinciresolve" target="_blank" rel="noopener noreferrer" data-cursor="OPEN">
+              <span>Download</span>
+              <span>&rarr;</span>
+            </a>
+          </article>
+
+          <article class="prereq-cell reveal">
+            <div>
+              <span class="prereq-tag">Option</span>
+              <h3>Antigravity CLI</h3>
+              <p>Install &amp; run <code>agy</code> to sign in.</p>
+            </div>
+            <div>
+              <div class="cmd-line">
+                <code id="agy-cmd">irm https://antigravity.google/cli/install.ps1 | iex</code>
+                <button class="copy-btn" type="button" data-copy="agy-cmd">COPY</button>
+              </div>
+              <a class="cell-link" href="https://antigravity.google/docs/cli/reference.md" target="_blank" rel="noopener noreferrer" data-cursor="OPEN">
+                <span>Docs</span>
+                <span>&rarr;</span>
+              </a>
+            </div>
+          </article>
+
+          <article class="prereq-cell reveal">
+            <div>
+              <span class="prereq-tag">Option</span>
+              <h3>Codex</h3>
+              <p>Microsoft Store app or CLI.</p>
+            </div>
+            <a class="cell-link" href="https://openai.com/codex/" target="_blank" rel="noopener noreferrer" data-cursor="OPEN">
+              <span>Get Codex</span>
+              <span>&rarr;</span>
+            </a>
+          </article>
+
+          <article class="prereq-cell reveal">
+            <div>
+              <span class="prereq-tag">Option</span>
+              <h3>Claude Code</h3>
+              <p>Install &amp; run <code>claude</code> once.</p>
+            </div>
+            <a class="cell-link" href="https://docs.anthropic.com/en/docs/claude-code" target="_blank" rel="noopener noreferrer" data-cursor="OPEN">
+              <span>Docs</span>
+              <span>&rarr;</span>
+            </a>
+          </article>
+        </div>
+      </section>
+
+      <!-- 04: SPEC LEDGER -->
+      <section class="band" id="specs">
+        <div class="band-header reveal">
+          <span class="band-num" data-decode="04 — SPECS">04 — SPECS</span>
+          <h2 class="band-title">Auto-installed.</h2>
+          <p class="band-desc">Checksum-verified on setup.</p>
+        </div>
+
+        <div class="reveal">
+          <div class="ledger-row">
+            <span class="ledger-idx">01</span>
+            <span class="ledger-k">OS</span>
+            <span class="ledger-v">Windows 10 / 11 (64-bit)</span>
+          </div>
+          <div class="ledger-row">
+            <span class="ledger-idx">02</span>
+            <span class="ledger-k">Stack</span>
+            <span class="ledger-v">Node.js &middot; FFmpeg &middot; Tesseract OCR</span>
+          </div>
+          <div class="ledger-row">
+            <span class="ledger-idx">03</span>
+            <span class="ledger-k">Local Model</span>
+            <span class="ledger-v">Ollama &middot; qwen3-vl:2b-instruct (~1.9 GB)</span>
+          </div>
+          <div class="ledger-row">
+            <span class="ledger-idx">04</span>
+            <span class="ledger-k">Installer</span>
+            <span class="ledger-v">SIO Setup.exe (~3.0 MB, unsigned preview)</span>
+          </div>
+          <div class="ledger-row">
+            <span class="ledger-idx">05</span>
+            <span class="ledger-k">Safety</span>
+            <span class="ledger-v">Read-only scan &middot; New timeline on approval</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 05: FAQ -->
+      <section class="band" id="faq">
+        <div class="band-header reveal">
+          <span class="band-num" data-decode="05 — FAQ">05 — FAQ</span>
+          <h2 class="band-title">FAQ.</h2>
+          <p class="band-desc">Quick answers.</p>
+        </div>
+
+        <div class="reveal">
+          <div class="faq-item">
+            <button class="faq-trigger" type="button" aria-expanded="false">
+              <span class="faq-qnum">01</span>
+              <span class="faq-q">Are videos uploaded to the cloud?</span>
+              <span class="faq-icon">+</span>
+            </button>
+            <div class="faq-panel">
+              <div class="faq-panel-inner">
+                <div class="faq-answer">
+                  <p>No. Only compact timestamped text notes go to your chosen CLI.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-trigger" type="button" aria-expanded="false">
+              <span class="faq-qnum">02</span>
+              <span class="faq-q">Does it touch my original timeline?</span>
+              <span class="faq-icon">+</span>
+            </button>
+            <div class="faq-panel">
+              <div class="faq-panel-inner">
+                <div class="faq-answer">
+                  <p>No. Approved edits always build a separate new timeline.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-trigger" type="button" aria-expanded="false">
+              <span class="faq-qnum">03</span>
+              <span class="faq-q">Why does SmartScreen warn?</span>
+              <span class="faq-icon">+</span>
+            </button>
+            <div class="faq-panel">
+              <div class="faq-panel-inner">
+                <div class="faq-answer">
+                  <p>Unsigned preview build. Click <strong>More info</strong> &rarr; <strong>Run anyway</strong>.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- FINAL CTA -->
+      <section class="final-cta">
+        <div class="cta-top">
+          <div>
+            <h2>Ready for<br />Resolve.</h2>
+          </div>
+          <a class="btn-hero" href="./downloads/SIO-Setup.exe" download="SIO Setup.exe" data-cursor="EXE">
+            <span>Download SIO Setup.exe</span>
+            <span aria-hidden="true">&darr;</span>
+          </a>
+        </div>
+        <div class="footer-line">
+          <span>SIO &middot; SPLIT IT OF &middot; WIN64</span>
+          <span>DAVINCI RESOLVE STUDIO INTEGRATION</span>
+        </div>
+      </section>
+    </main>
+
+    <script src="./app.js" defer></script>
+  </body>
+</html>

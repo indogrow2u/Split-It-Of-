@@ -2,7 +2,7 @@
 
 ## Windows test release for Resolve Studio
 
-Share [SIO Setup.exe](dist/SIO%20Setup.exe) or the [ZIP with instructions](dist/SIO-Video-Assistant-Windows.zip). Save your project, close Resolve Studio, open the executable and select **Install**. Setup reuses compatible Node.js with npm, or installs a private x64 Node.js 24 runtime. It installs the analyzer and its dependencies, installs or starts Ollama, retrieves the missing Qwen model and verifies the Resolve panel. Only the shared panel copy needs administrator access. The smaller workflow panel ZIP only updates an existing development installation.
+Download [SIO Setup.exe](site/downloads/SIO-Setup.exe) or the [Windows ZIP with instructions](dist/SIO-Video-Assistant-Windows.zip). If you downloaded the ZIP, select **Extract All** first. Save your project, close Resolve Studio, open the executable and select **Install**. Setup reuses compatible Node.js with npm, or installs a private x64 Node.js 24 runtime. It installs the analyzer and its dependencies, installs or starts Ollama, retrieves the missing Qwen model and verifies the Resolve panel. Only the shared panel copy needs administrator access. The smaller workflow panel ZIP only updates an existing development installation.
 
 The analyzer uses local Ollama vision and English OCR. Summaries and proposed cuts use the selected assistant, which may send text notes and instructions to its online service. The release includes no personal settings or saved jobs.
 

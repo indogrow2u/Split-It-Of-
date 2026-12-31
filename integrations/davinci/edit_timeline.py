@@ -29,9 +29,29 @@ def same_source(saved, current):
             same_modified(saved[5], current[5]))
 
 
-def source(resolve, state):
+def find_analyzed_timeline(project, state):
+    """Find the analyzed source timeline by unique ID or name in the current project."""
+    target_id = state.get("sourceTimelineId")
+    target_name = state.get("timeline")
+    count = project.GetTimelineCount() if hasattr(project, "GetTimelineCount") else 0
+    for index in range(1, count + 1):
+        candidate = project.GetTimelineByIndex(index)
+        if not candidate:
+            continue
+        if target_id and candidate.GetUniqueId() == target_id:
+            return candidate
+        if target_name and candidate.GetName() == target_name:
+            return candidate
+    return None
+
+
+def source(resolve, state, auto_switch=False):
     project = resolve.GetCurrentProject()
     timeline = project and project.GetCurrentTimeline()
+    if project and (not timeline or timeline.GetName() != state["timeline"]) and auto_switch:
+        found = find_analyzed_timeline(project, state)
+        if found and project.SetCurrentTimeline(found):
+            timeline = project.GetCurrentTimeline()
     if not timeline or timeline.GetName() != state["timeline"]:
         raise ValueError("Open the analyzed source timeline: " + state["timeline"])
     path = Path(state["videoPath"]).resolve(strict=True)
@@ -92,6 +112,20 @@ def preview(plan, identity, instruction):
         if not all(type(v) in (int, float) and math.isfinite(v) for v in (a,b)) or not 0 <= a < b:
             raise ValueError("Invalid source time.")
         start, end = (math.floor(v * fps + 0.5) for v in (a,b))
+        # FFmpeg container duration can exceed Resolve's exact video frame count
+        # by a few frames at the end of a file. Clamp tiny tail overshoot so a
+        # valid final cut is never rejected for rounding drift.
+        if end > count and end - count <= max(2, math.ceil(fps * 0.5)):
+            end = count
+        # With many rapid cuts, rounding float seconds to frames can cause a
+        # 1-frame boundary touch against an adjacent cut even when the source
+        # second ranges did not overlap. Nudge by 1 frame instead of failing.
+        for x, y in cuts:
+            if start < y and end > x:
+                if y - start == 1 and end > y:
+                    start = y
+                elif end - x == 1 and start < x:
+                    end = x
         if not 0 <= start < end <= count or any(start < y and end > x for x,y in cuts):
             raise ValueError("Overlapping or out-of-bounds cut %d. Request a revision." % i)
         cuts.append((start, end))

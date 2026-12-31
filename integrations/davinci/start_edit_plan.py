@@ -59,7 +59,7 @@ try:
                 result = {"status": "setup_required", "message": "Node.js was not found. Install Node.js and reopen Resolve."}
             else:
                 engine = runpy.run_path(str(SIO_ROOT / "integrations" / "davinci" / "edit_timeline.py"))
-                identity = engine["source"](resolve, metadata)[3]
+                identity = engine["source"](resolve, metadata, auto_switch=True)[3]
                 if metadata.get("planId") and metadata.get("stage") in ("plan_review", "plan_rejected", "edit_failed"):
                     last = job_dir / ("edit-" + metadata["planId"] + ".json")
                     if last.is_file():

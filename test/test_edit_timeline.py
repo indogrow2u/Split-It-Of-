@@ -1,3 +1,4 @@
+import json
 import unittest
 from unittest.mock import Mock
 from pathlib import Path
@@ -102,6 +103,42 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(self.apply()["status"],"edit_failed")
         self.assertEqual(self.project.GetCurrentTimeline(),self.original)
         self.pool.DeleteTimelines.assert_called_once_with([self.dest])
+
+    def test_auto_switch_source_timeline(self):
+        other = Mock()
+        other.GetName.return_value = "SIO Edit previous"
+        other.GetUniqueId.return_value = "other"
+        self.project.GetCurrentTimeline.return_value = other
+        self.project.GetTimelineCount.return_value = 2
+        self.project.GetTimelineByIndex.side_effect = lambda idx: self.original if idx == 1 else other
+        state = json.loads((self.folder / "job.json").read_text(encoding="utf-8"))
+        # Strict check without auto_switch still fails closed.
+        with self.assertRaises(ValueError):
+            source(self.resolve, state)
+        # With auto_switch=True, start_edit_plan switches back to the analyzed source timeline.
+        _, timeline, _, identity = source(self.resolve, state, auto_switch=True)
+        self.assertEqual(timeline, self.original)
+        self.assertEqual(identity[1], "original")
+
+    def test_many_cuts_boundary_rounding(self):
+        # 10 rapid back-to-back cuts across 5.0s (50 frames @ 10 fps) including
+        # a tiny float tail overshoot and tight adjacent boundaries.
+        clips = [dict(start=round(i * 0.5, 2), end=round((i + 1) * 0.5 + (0.04 if i == 9 else 0), 2), reason=f"C{i}")
+                 for i in range(10)]
+        save(self.folder / "edit-test.json", dict(clips=clips, limitations=""))
+        review = decide(self.resolve, self.folder, "preview")
+        self.assertEqual(review["status"], "ready")
+        self.assertIn("10 cuts", review["text"])
+        self.assertIn("Planned length 00:00:05.000", review["text"])
+
+    def test_tail_rounding_clamp(self):
+        # Video has 50 frames at 10 fps (5.0s). A tiny FFmpeg rounding overshoot
+        # to 5.2s on the final cut should clamp cleanly to frame 50.
+        plan = dict(clips=[dict(start=3.0, end=5.2, reason="End")], limitations="")
+        save(self.folder / "edit-test.json", plan)
+        review = decide(self.resolve, self.folder, "preview")
+        self.assertEqual(review["status"], "ready")
+        self.assertIn("Source 00:00:03.000 - 00:00:05.000", review["text"])
 
     def test_vertical_reel_with_continuous_audio(self):
         plan = dict(

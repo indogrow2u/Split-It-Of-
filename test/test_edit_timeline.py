@@ -102,3 +102,27 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(self.apply()["status"],"edit_failed")
         self.assertEqual(self.project.GetCurrentTimeline(),self.original)
         self.pool.DeleteTimelines.assert_called_once_with([self.dest])
+
+    def test_vertical_reel_with_continuous_audio(self):
+        plan = dict(
+            clips=[dict(start=0.5,end=2,reason="Hook"),dict(start=2.5,end=4,reason="Peak")],
+            format="vertical_9_16",
+            audioMode="continuous_source",
+            audioStart=0.5,
+            limitations="",
+        )
+        save(self.folder / "edit-test.json", plan)
+        review = decide(self.resolve, self.folder, "preview")
+        self.assertIn("9:16 Vertical", review["text"])
+        self.assertIn("Seamless continuous source track", review["text"])
+        result = decide(self.resolve, self.folder, "approve", review["token"], "teaser")
+        self.assertEqual(result["status"], "edit_applied")
+        self.assertIn("9:16 vertical", result["message"])
+        self.assertIn("seamless audio", result["message"])
+        appends = [c.args[0][0] for c in self.pool.AppendToTimeline.call_args_list]
+        self.assertEqual(len(appends), 3)
+        self.assertEqual(appends[0]["mediaType"], 1)
+        self.assertEqual(appends[1]["mediaType"], 1)
+        self.assertEqual(appends[2]["mediaType"], 2)
+        self.assertEqual(appends[2]["startFrame"], 5)
+        self.assertEqual(appends[2]["endFrame"], 35)

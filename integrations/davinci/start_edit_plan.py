@@ -32,8 +32,22 @@ try:
             preferences = json.loads(preferences_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             pass
-        saved_command = str(preferences.get("commandPath", "")).strip() if preferences.get("provider") == PROVIDER else ""
-        command_path = saved_command if saved_command and Path(saved_command).is_file() else shutil.which(provider_commands.get(PROVIDER, ""))
+        saved_command = (
+            preferences.get("commands", {}).get(PROVIDER)
+            or (preferences.get("commandPath") if preferences.get("provider") == PROVIDER else "")
+            or ""
+        ).strip()
+        cli_name = provider_commands.get(PROVIDER, "")
+        fallback_candidates = [
+            saved_command,
+            shutil.which(cli_name + ".exe") if cli_name else None,
+            shutil.which(cli_name + ".cmd") if cli_name else None,
+            shutil.which(cli_name) if cli_name else None,
+            str(Path.home() / "AppData" / "Local" / "agy" / "bin" / "agy.exe") if PROVIDER == "Google Antigravity" else None,
+            str(Path.home() / ".local" / "bin" / (cli_name + ".exe")) if cli_name else None,
+            str(Path.home() / "AppData" / "Roaming" / "npm" / (cli_name + ".cmd")) if cli_name else None,
+        ]
+        command_path = next((p for p in fallback_candidates if p and Path(p).is_file()), None)
         if metadata.get("status") not in ("completed", "review_required") or not notes_path.is_file():
             result = {"status": "error", "message": "Wait until SIO analysis and its AI summary are complete before requesting an edit plan."}
         elif PROVIDER not in provider_commands or not command_path:

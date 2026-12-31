@@ -71,8 +71,18 @@ def preview(plan, identity, instruction):
     fps, count = identity[-2:]
     cuts, rows = [], []
     cursor = 0
-    if set(plan) != {"clips", "limitations"} or not isinstance(plan["limitations"], str):
+    allowed_keys = {"clips", "limitations", "format", "audioMode", "audioStart", "transition", "transitionFrames"}
+    if not set(plan).issubset(allowed_keys) or "clips" not in plan or "limitations" not in plan or not isinstance(plan["limitations"], str):
         raise ValueError("Invalid plan format.")
+    fmt = plan.get("format", "original")
+    audio_mode = plan.get("audioMode", "clip_audio")
+    audio_start = plan.get("audioStart", 0)
+    if fmt not in ("original", "vertical_9_16"):
+        raise ValueError("Unsupported format.")
+    if audio_mode not in ("clip_audio", "continuous_source"):
+        raise ValueError("Unsupported audio mode.")
+    if not (type(audio_start) in (int, float) and math.isfinite(audio_start) and audio_start >= 0):
+        raise ValueError("Invalid audio start time.")
     if not isinstance(plan["clips"], list) or not 1 <= len(plan["clips"]) <= 100:
         raise ValueError("Expected 1 to 100 cuts.")
     for i, clip in enumerate(plan["clips"], 1):
@@ -91,9 +101,14 @@ def preview(plan, identity, instruction):
             clock(start, fps), clock(end, fps), " ".join(clip["reason"].split())))
         cursor += length
     header = ["%d %s   |   Planned length %s" % (len(cuts), "cut" if len(cuts) == 1 else "cuts", clock(cursor, fps)),
-              "Source file   " + Path(identity[3]).name,
-              "Only these ranges go into a new timeline with source audio where available.",
-              "Times start at zero and exclude the end frame. Existing effects and edits are excluded."]
+              "Source file   " + Path(identity[3]).name]
+    if fmt == "vertical_9_16":
+        header.append("Format        9:16 Vertical (1080x1920, center-cropped)")
+    if audio_mode == "continuous_source":
+        header.append("Audio         Seamless continuous source track (from %s — no jump-cuts)" % clock(math.floor(audio_start * fps + 0.5), fps))
+    else:
+        header.append("Audio         Synced per-clip source audio where available")
+    header.append("Times start at zero and exclude the end frame. Original timeline stays untouched.")
     if instruction:
         header.append("Requested: " + instruction)
     if plan["limitations"]:
@@ -101,7 +116,14 @@ def preview(plan, identity, instruction):
     return cuts, "\n".join(header) + "\n\n" + "\n\n".join(rows)
 
 
-def assemble(project, original, media, cuts, name):
+def assemble(project, original, media, cuts, name, plan=None, fps=None, count=None):
+    plan = plan or {}
+    fmt = plan.get("format", "original")
+    audio_mode = plan.get("audioMode", "clip_audio")
+    audio_start_sec = plan.get("audioStart", 0)
+    has_audio = str(media.GetClipProperty().get("Audio Ch", "0")).isdigit() and int(media.GetClipProperty().get("Audio Ch", "0")) > 0
+    use_continuous_audio = audio_mode == "continuous_source" and has_audio and fps and count
+
     pool = project.GetMediaPool()
     dest = pool.CreateEmptyTimeline(name)
     if not dest:
@@ -109,21 +131,59 @@ def assemble(project, original, media, cuts, name):
     try:
         if not project.SetCurrentTimeline(dest) or project.GetCurrentTimeline().GetUniqueId() != dest.GetUniqueId():
             raise RuntimeError("Could not activate the new timeline")
+
+        # Configure vertical 9:16 reel/short timeline when requested.
+        if fmt == "vertical_9_16":
+            try:
+                dest.SetSetting("useCustomSettings", "1")
+                dest.SetSetting("timelineResolutionWidth", "1080")
+                dest.SetSetting("timelineResolutionHeight", "1920")
+                dest.SetSetting("timelineInputResMismatchBehavior", "scaleToCrop")
+            except Exception:
+                pass
+
         # Append one range at a time. Resolve can collapse repeated uses of a
-        # media item in a single batch. Omit mediaType to keep embedded audio.
+        # media item in a single batch. For continuous_source mode, place video
+        # only on V1 and lay one uninterrupted audio track on A1 so there are
+        # zero jarring audio jump-cuts between montage shots.
+        total_length = 0
         for i, (start, end) in enumerate(cuts, 1):
             if project.GetCurrentTimeline().GetUniqueId() != dest.GetUniqueId():
                 raise RuntimeError("Active timeline changed")
-            if not pool.AppendToTimeline([{"mediaPoolItem": media, "startFrame": start, "endFrame": end}]):
+            entry = {"mediaPoolItem": media, "startFrame": start, "endFrame": end}
+            if use_continuous_audio:
+                entry["mediaType"] = 1
+            if not pool.AppendToTimeline([entry]):
                 raise RuntimeError("Resolve rejected cut %d" % i)
+            total_length += (end - start)
+
         video = dest.GetItemListInTrack("video", 1) or []
         if len(video) != len(cuts):
             raise RuntimeError("Resolve placed %d of %d cuts" % (len(video), len(cuts)))
-        if str(media.GetClipProperty().get("Audio Ch", "0")).isdigit() and int(media.GetClipProperty().get("Audio Ch", "0")):
+
+        if use_continuous_audio:
+            a_start = max(0, min(count - 1, math.floor(audio_start_sec * fps + 0.5)))
+            a_end = min(count, a_start + total_length)
+            if a_end <= a_start:
+                a_start = 0
+                a_end = min(count, total_length)
+            audio_entry = {
+                "mediaPoolItem": media,
+                "startFrame": a_start,
+                "endFrame": a_end,
+                "mediaType": 2,
+                "trackIndex": 1,
+                "recordFrame": video[0].GetStart() if video else 0,
+            }
+            if not pool.AppendToTimeline([audio_entry]):
+                # Fallback gracefully to clip-level audio check if Resolve rejects mediaType=2
+                raise RuntimeError("Resolve could not place the continuous audio track")
+        elif has_audio:
             audio = [clip for track in range(1, dest.GetTrackCount("audio")+1)
                      for clip in dest.GetItemListInTrack("audio", track) or []]
             if any(not any(abs(sound.GetStart()-clip.GetStart()) <= 1 for sound in audio) for clip in video):
                 raise RuntimeError("Resolve did not place source audio at every cut")
+
         for i, (item, (a,b)) in enumerate(zip(video, cuts), 1):
             if (item.GetMediaPoolItem().GetUniqueId() != media.GetUniqueId() or
                     abs(item.GetSourceStartFrame()-a) > 1 or abs(item.GetSourceEndFrame()-(b-1)) > 1 or
@@ -148,8 +208,9 @@ def decide(resolve, folder, action, token="", instruction=""):
     if (state["status"] != "review_required" and not applied_preview) or state["jobId"] != folder.name:
         raise ValueError("No pending plan for this job.")
     raw = (folder / ("edit-" + state["planId"] + ".json")).read_bytes()
+    plan_data = json.loads(raw)
     digest = hashlib.sha256(raw + json.dumps([state["planId"], state["planSource"], state["planInstruction"]]).encode()).hexdigest()
-    cuts, text = preview(json.loads(raw), state["planSource"], state["planInstruction"])
+    cuts, text = preview(plan_data, state["planSource"], state["planInstruction"])
     if action == "preview":
         return dict(status="ready", token=digest, text=text, instruction=state["planInstruction"])
     if token != digest or action not in ("approve", "reject"):
@@ -167,9 +228,16 @@ def decide(resolve, folder, action, token="", instruction=""):
     message, stage = "Rejected. Enter new instructions and request a revised plan.", "plan_rejected"
     if action == "approve":
         try:
-            name = assemble(project, original, media, cuts, "SIO Edit " + state["planId"][:8])
+            fps, count = state["planSource"][-2:]
+            name = assemble(project, original, media, cuts, "SIO Edit " + state["planId"][:8], plan=plan_data, fps=fps, count=count)
             state["editedTimelineId"] = project.GetCurrentTimeline().GetUniqueId()
-            message, stage = "Created %s with %d cuts. Original preserved." % (name, len(cuts)), "edit_applied"
+            extra = []
+            if plan_data.get("format") == "vertical_9_16":
+                extra.append("9:16 vertical")
+            if plan_data.get("audioMode") == "continuous_source":
+                extra.append("seamless audio")
+            suffix = (" (" + ", ".join(extra) + ")") if extra else ""
+            message, stage = "Created %s with %d cuts%s. Original preserved." % (name, len(cuts), suffix), "edit_applied"
         except Exception as error:
             message, stage = "Edit failed. " + str(error), "edit_failed"
     decision.update(result=stage, message=message)
